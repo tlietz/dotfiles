@@ -18,6 +18,13 @@ vim.filetype.add({
 	},
 })
 
+local group = vim.api.nvim_create_augroup("Ruff", { clear = true })
+vim.api.nvim_create_autocmd("bufWritePost", {
+	pattern = "*.py",
+	command = "silent !ruff format %",
+	group = group,
+})
+
 -- Diagnostics
 vim.keymap.set("n", "<leader>fd", ":lua vim.diagnostic.setqflist()<CR>")
 
@@ -106,15 +113,6 @@ require("lazy").setup({
 		"catppuccin/nvim",
 		name = "catppuccin",
 		priority = 1000
-	},
-
-	-- Markdown viewer
-	-- install without yarn or npm
-	{
-		"iamcco/markdown-preview.nvim",
-		cmd = { "MarkdownPreviewToggle", "MarkdownPreview", "MarkdownPreviewStop" },
-		ft = { "markdown" },
-		build = function() vim.fn["mkdp#util#install"]() end,
 	},
 
 	-- QOL
