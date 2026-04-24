@@ -130,3 +130,8 @@ export VISUAL=nvim
 eval "$(~/.local/bin/mise activate bash)"
 source <(kubectl completion bash)
 complete -o default -F __start_kubectl k
+
+if command -v tmux &>/dev/null && [ -z "$TMUX" ]; then
+  tmux new-session -As main
+fi
+
