@@ -6,12 +6,22 @@ vim.g.mapleader = " "
 vim.wo.relativenumber = true
 vim.wo.number = true
 
-vim.o.tabstop = 4 -- A TAB character looks like 4 spaces
+vim.opt.shiftwidth = 4 -- Size of an indent
+vim.opt.tabstop = 4    -- Number of spaces tabs count for
+
+vim.api.nvim_create_autocmd("FileType", {
+	pattern = "sh",              -- "sh" is the filetype for bash/zsh scripts
+	callback = function()
+		vim.opt_local.expandtab = true -- Use spaces instead of tabs
+		vim.opt_local.shiftwidth = 2 -- Size of an indent
+		vim.opt_local.tabstop = 2 -- Number of spaces tabs count for
+		vim.opt_local.softtabstop = 2 -- Number of spaces a tab counts for while editing,
+	end,
+})
 
 -- Enable list and set listchars for tabs
 vim.o.list = true
-vim.o.listchars = 'trail:-,nbsp:+,tab:│ '
-
+vim.o.listchars = 'trail:◦,nbsp:+,tab:│ '
 vim.filetype.add({
 	pattern = {
 		[".*%.go%.tpl"] = "go",
@@ -23,6 +33,13 @@ vim.api.nvim_create_autocmd("bufWritePost", {
 	pattern = "*.py",
 	command = "silent !ruff format %",
 	group = group,
+})
+
+vim.api.nvim_create_autocmd('FileType', {
+	pattern = { "java", "python", "go", "sh" },
+	callback = function()
+		vim.treesitter.start()
+	end,
 })
 
 -- Diagnostics
@@ -53,9 +70,15 @@ require("lazy").setup({
 		'VonHeikemen/lsp-zero.nvim',
 		branch = 'v3.x'
 	},
-	{ 'neovim/nvim-lspconfig' },
-
-	-- Autocomplete
+	{
+		'neovim/nvim-lspconfig',
+		-- This ensures the plugin loads as soon as Neovim starts
+		lazy = false,
+		dependencies = {
+			-- Optional: ensures these load in the right order
+			{ 'williamboman/mason-lspconfig.nvim' },
+		},
+	},
 	{ 'hrsh7th/cmp-nvim-lsp' },
 	{ 'hrsh7th/cmp-nvim-lua' },
 	{ 'hrsh7th/nvim-cmp' },
@@ -63,6 +86,7 @@ require("lazy").setup({
 	{ 'hrsh7th/cmp-path' },
 	{ 'hrsh7th/cmp-cmdline' },
 	{ 'saadparwaiz1/cmp_luasnip' },
+	{ "towolf/vim-helm",         ft = "helm" },
 
 	-- Snippets
 	{
@@ -77,14 +101,35 @@ require("lazy").setup({
 	-- Syntax highlighting
 	{
 		'nvim-treesitter/nvim-treesitter',
-		build = ':TSUpdate'
+		build = ':TSUpdate',
+		config = function()
+			-- This is your configuration that was causing the error at the bottom
+			require('nvim-treesitter').setup({
+				ensure_installed = { "lua" },
+				sync_install = false,
+				auto_install = true,
+				autotag = {
+					enable = true,
+					filetypes = {
+						'html', 'javascript', 'typescript', 'javascriptreact', 'typescriptreact',
+						'svelte', 'vue', 'tsx', 'jsx', 'rescript',
+						'xml', 'php', 'markdown', 'astro', 'glimmer', 'handlebars', 'hbs',
+						'elixir', 'heex',
+					}
+				},
+				highlight = {
+					enable = true,
+					additional_vim_regex_highlighting = false,
+				},
+			})
+		end
 	},
 	{ 'nvim-treesitter/nvim-treesitter-context' },
 
 	-- File, text finder, and undo tree
 	{
 		"nvim-telescope/telescope.nvim",
-		version = '0.1.5',
+		version = '0.1.*',
 		dependencies = {
 			"nvim-lua/plenary.nvim",
 			"debugloop/telescope-undo.nvim",
@@ -104,7 +149,6 @@ require("lazy").setup({
 			vim.keymap.set("n", "<leader>fu", "<cmd>Telescope undo<cr>")
 		end,
 	},
-
 	-- Git Integration
 	{ 'tpope/vim-fugitive' },
 
@@ -118,6 +162,15 @@ require("lazy").setup({
 	-- QOL
 	{ "windwp/nvim-ts-autotag" },
 	{
+		"nvim-telescope/telescope-file-browser.nvim",
+		dependencies = { "nvim-telescope/telescope.nvim", "nvim-lua/plenary.nvim" }
+	},
+	{
+		"ThePrimeagen/harpoon",
+		branch = "harpoon2",
+		dependencies = { "nvim-lua/plenary.nvim" }
+	},
+	{
 		"nvim-tree/nvim-tree.lua",
 		version = "*",
 		lazy = false,
@@ -126,13 +179,20 @@ require("lazy").setup({
 		},
 	},
 	{
-		"nvim-telescope/telescope-file-browser.nvim",
-		dependencies = { "nvim-telescope/telescope.nvim", "nvim-lua/plenary.nvim" }
+		'MeanderingProgrammer/render-markdown.nvim',
+		dependencies = { 'nvim-treesitter/nvim-treesitter', 'nvim-mini/mini.nvim' }, -- if you use the mini.nvim suite
+		-- dependencies = { 'nvim-treesitter/nvim-treesitter', 'nvim-mini/mini.icons' },        -- if you use standalone mini plugins
+		-- dependencies = { 'nvim-treesitter/nvim-treesitter', 'nvim-tree/nvim-web-devicons' }, -- if you prefer nvim-web-devicons
+		---@module 'render-markdown'
+		---@type render.md.UserConfig
+		opts = {},
 	},
 	{
-		"ThePrimeagen/harpoon",
-		branch = "harpoon2",
-		dependencies = { "nvim-lua/plenary.nvim" }
+		'nvim-java/nvim-java',
+		config = function()
+			require('java').setup()
+			vim.lsp.enable('jdtls')
+		end,
 	},
 	{
 		"folke/trouble.nvim",
@@ -171,6 +231,7 @@ require("lazy").setup({
 			},
 		},
 	}
+
 })
 
 -----------------------------------------------------------------------------
@@ -340,87 +401,62 @@ lsp_zero.on_attach(function(client, bufnr)
 	end
 end)
 
-local lspconfig = require("lspconfig")
 -- to learn how to use mason.nvim with lsp-zero
 -- read this: https://github.com/VonHeikemen/lsp-zero.nvim/blob/v3.x/doc/md/guides/integrate-with-mason-nvim.md
 require('mason').setup({})
 require('mason-lspconfig').setup({
-	ensure_installed = { 'gopls', 'ts_ls', 'rust_analyzer', 'lua_ls', 'elp', 'elixirls', 'pyright', 'html', 'cssls', 'emmet_ls', 'tailwindcss', 'clangd' },
+	ensure_installed = {
+		'lua_ls'
+	},
 	handlers = {
+		-- Default handler for all servers not specifically listed below
 		lsp_zero.default_setup,
+
+		jdtls = function() end, -- nvim-java manages jdtls
+
+		-- Custom handler for lua_ls
 		lua_ls = function()
 			local lua_opts = lsp_zero.nvim_lua_ls()
-			require('lspconfig').lua_ls.setup(lua_opts)
+
+			vim.lsp.config('lua_ls', lua_opts)
+			vim.lsp.enable('lua_ls')
+		end,
+		-- Custom handler for tailwindcss
+		tailwindcss = function()
+			vim.lsp.config('tailwindcss', {
+				-- capabilities are usually handled by lsp-zero defaults,
+				-- but you can explicitly define them here if needed
+				filetypes = { "html", "elixir", "eelixir", "heex" },
+				init_options = {
+					userLanguages = {
+						elixir = "html-eex",
+						eelixir = "html-eex",
+						heex = "html-eex",
+					},
+				},
+				settings = {
+					tailwindCSS = {
+						experimental = {
+							classRegex = {
+								'class[:]\\s*"([^"]*)"',
+							},
+						},
+					},
+				},
+			})
+			vim.lsp.enable('tailwindcss')
+		end,
+
+		-- Custom handler for emmet_ls
+		emmet_ls = function()
+			vim.lsp.config('emmet_ls', {
+				filetypes = { "html", "css", "elixir", "eelixir", "heex" },
+			})
+			vim.lsp.enable('emmet_ls')
 		end,
 	},
+
 })
-
-local capabilities = vim.lsp.protocol.make_client_capabilities()
-
-lspconfig.tailwindcss.setup({
-	capabilities = capabilities,
-	filetypes = { "html", "elixir", "eelixir", "heex" },
-	init_options = {
-		userLanguages = {
-			elixir = "html-eex",
-			eelixir = "html-eex",
-			heex = "html-eex",
-		},
-	},
-	settings = {
-		tailwindCSS = {
-			experimental = {
-				classRegex = {
-					'class[:]\\s*"([^"]*)"',
-				},
-			},
-		},
-	},
-})
-
-lspconfig.emmet_ls.setup({
-	capabilities = capabilities,
-	filetypes = { "html", "css", "elixir", "eelixir", "heex" },
-})
-
-----------------------------------------------------------------------------
--- Syntax highlighting
-----------------------------------------------------------------------------
-
-require 'nvim-treesitter.configs'.setup {
-	ensure_installed = { "vimdoc", "javascript", "typescript", "c", "lua", "python", "erlang", "elixir", "heex", "eex", "html", "css", "json", "make", "dockerfile", "yaml", "markdown" },
-	-- ensure_installed = "all", -- install parsers for all supported languages
-	-- Install parsers synchronously (only applied to `ensure_installed`)
-	sync_install = false,
-
-	-- Automatically install missing parsers when entering buffer
-	-- Recommendation: set to false if you don't have `tree-sitter` CLI installed locally
-	auto_install = true,
-
-	-- Automatically close and rename html
-	autotag = {
-		enable = true,
-		filetypes = {
-			'html', 'javascript', 'typescript', 'javascriptreact', 'typescriptreact', 'svelte', 'vue', 'tsx', 'jsx', 'rescript',
-			'xml',
-			'php',
-			'markdown',
-			'astro', 'glimmer', 'handlebars', 'hbs',
-			'elixir', 'heex',
-		}
-	},
-
-	highlight = {
-		-- `false` will disable the whole extension
-		enable = true,
-
-		-- Setting this to true will run `:h syntax` and tree-sitter at the same time.
-		-- Set this to `true` if you depend on 'syntax' being enabled (like for indentation).
-		-- Using this option may slow down your editor, and you may see some duplicate highlights.
-		-- Instead of true it can also be a list of languages
-		additional_vim_regex_highlighting = false,
-	},
-}
 
 -- Set Treesitter context styles
 vim.api.nvim_exec([[ hi TreesitterContextLineNumber guifg=NONE guibg=Grey gui=NONE guisp=NONE ]], false)
@@ -445,10 +481,10 @@ local t = ls.text_node
 
 ls.setup({
 	load_ft_func =
-	    require("luasnip.extras.filetype_functions").extend_load_ft({
-		    markdown = { "lua", "json" },
-		    html = { "javascript" }
-	    })
+		require("luasnip.extras.filetype_functions").extend_load_ft({
+			markdown = { "lua", "json" },
+			html = { "javascript" }
+		})
 })
 
 ls.filetype_extend("heex", { "html" })
@@ -490,66 +526,3 @@ cmp.setup({
 		['<C-e>'] = cmp.mapping.abort(),
 	}),
 })
-
-----------------------------------------------------------------------------
--- Elixir LS Setup (Archive since using a LS manager)
-----------------------------------------------------------------------------
-
--- setting up the elixir language server
--- you have to manually specify the entrypoint cmd for elixir-ls
---
--- ### Downloading Elixir-ls pre-compiled release ###
--- https://github.com/elixir-lsp/elixir-ls/releases
---
--- ### Downloading Elixir-ls from source ###
--- cd ~ && git clone https://github.com/elixir-lsp/elixir-ls.git
---
--- Then follow the instructions here:
--- https://github.com/elixir-lsp/elixir-ls#building-and-running
---
--- At the time of creating this config, these were the commands run.
--- Note that `-o release` matches `elixir-ls/release`:
--- mix deps.get
--- MIX_ENV=prod mix compile
--- MIX_ENV=prod mix elixir_ls.release -o release
-
--- local capabilities = require('cmp_nvim_lsp').default_capabilities()
--- require('lspconfig').elixirls.setup {
---   cmd = { os.getenv("HOME") .. "/elixir-ls/release/language_server.sh" },
---   on_attach = on_attach,
---   capabilities = capabilities
--- }
---
--- local cmp = require'cmp'
---
--- cmp.setup({
---   snippet = {
---     expand = function(args)
---       -- setting up snippet engine
---       -- this is for vsnip, if you're using other
---       -- snippet engine, please refer to the `nvim-cmp` guide
---       vim.fn["vsnip#anonymous"](args.body)
---     end,
---   },
---   mapping = {
---     ['<CR>'] = cmp.mapping.confirm({ select = true }),
---   },
---   sources = cmp.config.sources({
---     { name = 'nvim_lsp' },
---     { name = 'vsnip' }, -- For vsnip users.
---     { name = 'buffer' }
---   })
--- })
---
--- require'nvim-treesitter.configs'.setup {
---   ensure_installed = {"elixir", "heex", "eex"}, -- only install parsers for elixir and heex
---   -- ensure_installed = "all", -- install parsers for all supported languages
---   sync_install = false,
---   ignore_install = { },
---   highlight = {
---     enable = true,
---     disable = { },
---   },
--- }
---
--- }
